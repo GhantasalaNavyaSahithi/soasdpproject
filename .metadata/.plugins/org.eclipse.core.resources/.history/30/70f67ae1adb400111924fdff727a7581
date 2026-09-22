@@ -1,0 +1,5 @@
+package com.warehouse.gateway.filter;
+
+public class JwtAuthenticationFilter {
+
+}

@@ -1,0 +1,142 @@
+package com.warehouse.gateway.filter;
+
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+
+import com.warehouse.gateway.util.JwtUtil;
+
+import reactor.core.publisher.Mono;
+
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class JwtAuthenticationFilter implements GlobalFilter {
+
+    private final JwtUtil jwtUtil;
+
+    public JwtAuthenticationFilter(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
+    }
+
+    @Override
+    public Mono<Void> filter(
+            ServerWebExchange exchange,
+            GatewayFilterChain chain) {
+
+        String path = exchange.getRequest()
+                .getURI()
+                .getPath();
+
+        System.out.println(
+                "===== JWT FILTER HIT: " + path
+        );
+
+        // ========================================
+        // ALLOW CORS PREFLIGHT REQUESTS
+        // ========================================
+
+        if (exchange.getRequest()
+                .getMethod()
+                .name()
+                .equals("OPTIONS")) {
+
+            System.out.println(
+                    "===== JWT FILTER: OPTIONS request allowed"
+            );
+
+            return chain.filter(exchange);
+        }
+
+        // ========================================
+        // ALLOW PUBLIC APIs WITHOUT JWT
+        // ========================================
+
+        if (path.startsWith(
+                    "/auth-service/api/auth/login")
+                || path.startsWith(
+                    "/auth-service/api/auth/register")
+                || path.startsWith(
+                    "/product-service/api/products")
+                || path.startsWith(
+                    "/inventory-service/api/inventory")) {
+
+            System.out.println(
+                    "===== JWT FILTER: path allowed without token"
+            );
+
+            return chain.filter(exchange);
+        }
+
+        // ========================================
+        // GET AUTHORIZATION HEADER
+        // ========================================
+
+        String authHeader = exchange.getRequest()
+                .getHeaders()
+                .getFirst(
+                    HttpHeaders.AUTHORIZATION
+                );
+
+        // ========================================
+        // CHECK AUTHORIZATION HEADER
+        // ========================================
+
+        if (authHeader == null
+                || !authHeader.startsWith("Bearer ")) {
+
+            System.out.println(
+                    "===== JWT FILTER: missing/invalid header, blocking with 401"
+            );
+
+            exchange.getResponse()
+                    .setStatusCode(
+                        HttpStatus.UNAUTHORIZED
+                    );
+
+            return exchange.getResponse()
+                    .setComplete();
+        }
+
+        // ========================================
+        // EXTRACT JWT TOKEN
+        // ========================================
+
+        String token =
+                authHeader.substring(7);
+
+        // ========================================
+        // VALIDATE JWT TOKEN
+        // ========================================
+
+        if (!jwtUtil.validateToken(token)) {
+
+            System.out.println(
+                    "===== JWT FILTER: invalid token, blocking with 401"
+            );
+
+            exchange.getResponse()
+                    .setStatusCode(
+                        HttpStatus.UNAUTHORIZED
+                    );
+
+            return exchange.getResponse()
+                    .setComplete();
+        }
+
+        // ========================================
+        // TOKEN IS VALID
+        // ========================================
+
+        System.out.println(
+                "===== JWT FILTER: token valid, allowing request"
+        );
+
+        return chain.filter(exchange);
+    }
+}

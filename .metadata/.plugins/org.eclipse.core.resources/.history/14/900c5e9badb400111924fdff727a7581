@@ -1,0 +1,5 @@
+package com.warehouse.gateway.util;
+
+public class JwtUtil {
+
+}

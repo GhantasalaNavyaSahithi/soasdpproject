@@ -1,0 +1,64 @@
+package com.warehouse.gateway;
+
+import java.util.Arrays;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsWebFilter;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+
+@Configuration
+public class CorsConfig {
+
+    @Bean
+    public CorsWebFilter corsWebFilter() {
+
+        CorsConfiguration config =
+                new CorsConfiguration();
+
+        // React frontend
+        config.setAllowedOrigins(
+                Arrays.asList(
+                        "http://localhost:5174"
+                )
+        );
+
+        // HTTP methods
+        config.setAllowedMethods(
+                Arrays.asList(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "DELETE",
+                        "OPTIONS"
+                )
+        );
+
+        // Request headers
+        config.setAllowedHeaders(
+                Arrays.asList("*")
+        );
+
+        // Response headers
+        config.setExposedHeaders(
+                Arrays.asList("*")
+        );
+
+        // Allow Authorization header / cookies
+        config.setAllowCredentials(true);
+
+        // Cache preflight response
+        config.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
+        source.registerCorsConfiguration(
+                "/**",
+                config
+        );
+
+        return new CorsWebFilter(source);
+    }
+}

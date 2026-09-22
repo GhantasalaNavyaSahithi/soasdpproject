@@ -1,0 +1,46 @@
+package com.warehouse.inventory.service;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
+import com.warehouse.inventory.entity.Inventory;
+import com.warehouse.inventory.repository.InventoryRepository;
+
+@Service
+public class InventoryService {
+
+    private final InventoryRepository inventoryRepository;
+
+    public InventoryService(InventoryRepository inventoryRepository) {
+        this.inventoryRepository = inventoryRepository;
+    }
+
+    public List<Inventory> getAllInventory() {
+        return inventoryRepository.findAll();
+    }
+
+    public Inventory getInventoryById(Long id) {
+        return inventoryRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Inventory not found"));
+    }
+
+    public Inventory createInventory(Inventory inventory) {
+        return inventoryRepository.save(inventory);
+    }
+
+    public Inventory updateInventory(Long id, Inventory inventory) {
+
+        Inventory existing = getInventoryById(id);
+
+        existing.setProductId(inventory.getProductId());
+        existing.setWarehouseId(inventory.getWarehouseId());
+        existing.setQuantity(inventory.getQuantity());
+
+        return inventoryRepository.save(existing);
+    }
+
+    public void deleteInventory(Long id) {
+        inventoryRepository.deleteById(id);
+    }
+}

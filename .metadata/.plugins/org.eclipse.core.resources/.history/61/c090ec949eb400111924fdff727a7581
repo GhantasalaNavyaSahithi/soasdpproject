@@ -1,0 +1,5 @@
+package com.warehouse.inventory.service;
+
+public class InventoryService {
+
+}

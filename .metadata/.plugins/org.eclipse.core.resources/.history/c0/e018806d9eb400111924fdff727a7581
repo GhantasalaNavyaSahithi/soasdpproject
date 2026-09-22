@@ -1,0 +1,5 @@
+package com.warehouse.inventory.repository;
+
+public class InventoryRepository {
+
+}

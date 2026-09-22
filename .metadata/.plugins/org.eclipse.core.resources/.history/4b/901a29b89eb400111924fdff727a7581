@@ -1,0 +1,5 @@
+package com.warehouse.inventory.controller;
+
+public class InventoryController {
+
+}
