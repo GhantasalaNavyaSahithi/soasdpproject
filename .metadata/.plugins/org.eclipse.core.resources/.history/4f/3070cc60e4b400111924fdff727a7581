@@ -1,5 +1,0 @@
-package com.warehouse.warehouse.repository;
-
-public interface WarehouseRepository {
-
-}

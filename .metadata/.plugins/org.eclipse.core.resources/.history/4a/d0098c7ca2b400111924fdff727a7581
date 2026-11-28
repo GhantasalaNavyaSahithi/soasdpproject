@@ -1,5 +1,0 @@
-package com.warehouse.auth.util;
-
-public class JwtUtil {
-
-}
