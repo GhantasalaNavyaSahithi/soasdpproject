@@ -1,152 +1,90 @@
 package com.warehouse.inventory.controller;
 
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestClient;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
+import com.warehouse.inventory.client.LookupClient;
 import com.warehouse.inventory.entity.Inventory;
 import com.warehouse.inventory.service.InventoryService;
 
 @RestController
 @RequestMapping("/api/inventory")
-@CrossOrigin(origins = "*")
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final LookupClient lookupClient;
 
-    private final RestClient productClient;
-
-    private final RestClient warehouseClient;
-
-    public InventoryController(
-            InventoryService inventoryService) {
-
+    public InventoryController(InventoryService inventoryService,
+                               LookupClient lookupClient) {
         this.inventoryService = inventoryService;
-
-        this.productClient = RestClient.builder()
-                .baseUrl("http://localhost:8081")
-                .build();
-
-        this.warehouseClient = RestClient.builder()
-                .baseUrl("http://localhost:8085")
-                .build();
+        this.lookupClient = lookupClient;
     }
-
-    // ==========================================
-    // GET ALL
-    // ==========================================
 
     @GetMapping
     public List<Inventory> getAllInventory() {
-
         return inventoryService.getAllInventory();
     }
 
-    // ==========================================
-    // GET BY ID
-    // ==========================================
-
     @GetMapping("/{id}")
-    public ResponseEntity<Inventory> getInventoryById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                inventoryService.getInventoryById(id));
+    public ResponseEntity<Inventory> getInventoryById(@PathVariable Long id) {
+        return ResponseEntity.ok(inventoryService.getInventoryById(id));
     }
 
-    // ==========================================
-    // PRODUCT → INVENTORY COMMUNICATION
-    // ==========================================
-
+    // Product details, fetched from product-service via Eureka
     @GetMapping("/product/{productId}")
     public ResponseEntity<Object> getProductDetails(
             @PathVariable Long productId) {
-
-        Object product = productClient.get()
-                .uri("/api/products/" + productId)
-                .retrieve()
-                .body(Object.class);
-
-        return ResponseEntity.ok(product);
+        return ResponseEntity.ok(lookupClient.getProduct(productId));
     }
 
-    // ==========================================
-    // WAREHOUSE → INVENTORY COMMUNICATION
-    // ==========================================
-
+    // Warehouse details, fetched from warehouse-service via Eureka
     @GetMapping("/warehouse/{warehouseId}")
     public ResponseEntity<Object> getWarehouseDetails(
             @PathVariable Long warehouseId) {
-
-        Object warehouse = warehouseClient.get()
-                .uri("/api/warehouses/" + warehouseId)
-                .retrieve()
-                .body(Object.class);
-
-        return ResponseEntity.ok(warehouse);
+        return ResponseEntity.ok(lookupClient.getWarehouse(warehouseId));
     }
-
-    // ==========================================
-    // CREATE
-    // ==========================================
 
     @PostMapping
     public ResponseEntity<Inventory> createInventory(
             @RequestBody Inventory inventory) {
-
-        return ResponseEntity.ok(
-                inventoryService.createInventory(
-                        inventory));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(inventoryService.createInventory(inventory));
     }
-
-    // ==========================================
-    // UPDATE
-    // ==========================================
 
     @PutMapping("/{id}")
     public ResponseEntity<Inventory> updateInventory(
             @PathVariable Long id,
             @RequestBody Inventory inventory) {
-
         return ResponseEntity.ok(
-                inventoryService.updateInventory(
-                        id,
-                        inventory));
+                inventoryService.updateInventory(id, inventory));
     }
-
-    // ==========================================
-    // DELETE
-    // ==========================================
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<String> deleteInventory(
-            @PathVariable Long id) {
-
+    public ResponseEntity<Void> deleteInventory(@PathVariable Long id) {
         inventoryService.deleteInventory(id);
-
-        return ResponseEntity.ok(
-                "Inventory deleted successfully");
+        return ResponseEntity.noContent().build();
     }
 
-    // ==========================================
-    // DECREASE STOCK
-    // Called by Order Service
-    // ==========================================
-
+    // Called by order-service
     @PutMapping("/decrease")
-    public ResponseEntity<String> decreaseStock(
+    public ResponseEntity<Map<String, String>> decreaseStock(
             @RequestParam Long productId,
             @RequestParam Long warehouseId,
             @RequestParam Integer quantity) {
-
-        inventoryService.decreaseStock(
-                productId,
-                warehouseId,
-                quantity);
-
-        return ResponseEntity.ok(
-                "Inventory stock decreased successfully");
+        inventoryService.decreaseStock(productId, warehouseId, quantity);
+        return ResponseEntity.ok(Map.of(
+                "message", "Inventory stock decreased successfully"));
     }
 }

@@ -3,8 +3,11 @@ package com.warehouse.inventory.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.warehouse.inventory.entity.Inventory;
+import com.warehouse.inventory.exception.BadRequestException;
+import com.warehouse.inventory.exception.ResourceNotFoundException;
 import com.warehouse.inventory.repository.InventoryRepository;
 
 @Service
@@ -12,145 +15,106 @@ public class InventoryService {
 
     private final InventoryRepository inventoryRepository;
 
-    public InventoryService(
-            InventoryRepository inventoryRepository) {
-
+    public InventoryService(InventoryRepository inventoryRepository) {
         this.inventoryRepository = inventoryRepository;
     }
 
-    // ==========================================
-    // GET ALL INVENTORY
-    // ==========================================
-
     public List<Inventory> getAllInventory() {
-
         return inventoryRepository.findAll();
     }
 
-    // ==========================================
-    // GET INVENTORY BY ID
-    // ==========================================
-
     public Inventory getInventoryById(Long id) {
-
         return inventoryRepository.findById(id)
-                .orElseThrow(() ->
-                    new RuntimeException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "Inventory not found with id: " + id));
     }
 
-    // ==========================================
-    // CREATE INVENTORY
-    // ==========================================
-
-    public Inventory createInventory(
-            Inventory inventory) {
-
-        if (inventory.getQuantity() == null
-                || inventory.getQuantity() < 0) {
-
-            throw new RuntimeException(
-                    "Quantity cannot be negative");
-        }
-
+    public Inventory createInventory(Inventory inventory) {
+        validate(inventory);
+        inventory.setId(null);
         return inventoryRepository.save(inventory);
     }
 
-    // ==========================================
-    // UPDATE INVENTORY
-    // ==========================================
+    public Inventory updateInventory(Long id, Inventory inventory) {
+        Inventory existing = getInventoryById(id);
 
-    public Inventory updateInventory(
-            Long id,
-            Inventory inventory) {
+        validate(inventory);
 
-        Inventory existing =
-                getInventoryById(id);
-
-        existing.setProductId(
-                inventory.getProductId());
-
-        existing.setWarehouseId(
-                inventory.getWarehouseId());
-
-        existing.setQuantity(
-                inventory.getQuantity());
+        existing.setProductId(inventory.getProductId());
+        existing.setWarehouseId(inventory.getWarehouseId());
+        existing.setQuantity(inventory.getQuantity());
 
         return inventoryRepository.save(existing);
     }
 
-    // ==========================================
-    // DELETE INVENTORY
-    // ==========================================
-
     public void deleteInventory(Long id) {
-
-        Inventory existing =
-                getInventoryById(id);
-
-        inventoryRepository.delete(existing);
+        inventoryRepository.delete(getInventoryById(id));
     }
 
-    // ==========================================
-    // DECREASE STOCK
-    // Used when an order is COMPLETED
-    // ==========================================
+    /**
+     * Decreases stock for a product in a warehouse. Called by order-service
+     * when an order reaches a stock-affecting status. All-or-nothing: if the
+     * stock is insufficient nothing is changed.
+     */
+    @Transactional
+    public void decreaseStock(Long productId, Long warehouseId,
+                              Integer quantity) {
 
-    public void decreaseStock(
-            Long productId,
-            Long warehouseId,
-            Integer quantity) {
-
+        if (productId == null || warehouseId == null) {
+            throw new BadRequestException(
+                    "productId and warehouseId are required");
+        }
         if (quantity == null || quantity <= 0) {
-
-            throw new RuntimeException(
-                    "Quantity must be greater than 0");
+            throw new BadRequestException("Quantity must be greater than 0");
         }
 
-        List<Inventory> inventories =
-                inventoryRepository
-                        .findByProductIdAndWarehouseId(
-                                productId,
-                                warehouseId);
+        List<Inventory> inventories = inventoryRepository
+                .findByProductIdAndWarehouseId(productId, warehouseId);
 
         if (inventories.isEmpty()) {
+            throw new ResourceNotFoundException(
+                    "No inventory found for product " + productId
+                            + " in warehouse " + warehouseId);
+        }
 
-            throw new RuntimeException(
-                    "No inventory found for product "
-                    + productId
-                    + " in warehouse "
-                    + warehouseId);
+        long totalAvailable = inventories.stream()
+                .mapToLong(i -> i.getQuantity() == null ? 0 : i.getQuantity())
+                .sum();
+
+        if (totalAvailable < quantity) {
+            throw new BadRequestException("Insufficient stock: requested "
+                    + quantity + " but only " + totalAvailable
+                    + " available");
         }
 
         int remaining = quantity;
 
         for (Inventory inventory : inventories) {
-
             if (remaining <= 0) {
                 break;
             }
+            int available = inventory.getQuantity() == null
+                    ? 0 : inventory.getQuantity();
+            int decrease = Math.min(available, remaining);
 
-            int available =
-                    inventory.getQuantity();
-
-            int decrease =
-                    Math.min(
-                            available,
-                            remaining);
-
-            inventory.setQuantity(
-                    available - decrease);
-
-            inventoryRepository.save(
-                    inventory);
-
+            inventory.setQuantity(available - decrease);
+            inventoryRepository.save(inventory);
             remaining -= decrease;
         }
+    }
 
-        if (remaining > 0) {
-
-            throw new RuntimeException(
-                    "Insufficient stock");
+    private void validate(Inventory inventory) {
+        if (inventory == null) {
+            throw new BadRequestException("Inventory details are required");
+        }
+        if (inventory.getProductId() == null) {
+            throw new BadRequestException("productId is required");
+        }
+        if (inventory.getWarehouseId() == null) {
+            throw new BadRequestException("warehouseId is required");
+        }
+        if (inventory.getQuantity() == null || inventory.getQuantity() < 0) {
+            throw new BadRequestException("Quantity cannot be negative");
         }
     }
 }
