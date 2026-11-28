@@ -1,7 +1,7 @@
 package com.warehouse.gateway.util;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Date;
+import java.util.Optional;
 
 import javax.crypto.SecretKey;
 
@@ -15,87 +15,35 @@ import io.jsonwebtoken.security.Keys;
 @Component
 public class JwtUtil {
 
-    @Value("${jwt.secret}")
-    private String secret;
+    private final SecretKey key;
 
-    // =========================================
-    // CREATE SECRET KEY
-    // =========================================
-
-    private SecretKey getKey() {
-
-        return Keys.hmacShaKeyFor(
-                secret.getBytes(StandardCharsets.UTF_8)
-        );
+    public JwtUtil(@Value("${jwt.secret}") String secret) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    // =========================================
-    // VALIDATE JWT TOKEN
-    // =========================================
+    /**
+     * Verifies signature and expiry. Returns the claims of a valid token,
+     * or empty if the token is malformed, tampered with, expired or
+     * has no subject.
+     */
+    public Optional<Claims> parseToken(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+
+            if (claims.getSubject() == null || claims.getSubject().isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(claims);
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
 
     public boolean validateToken(String token) {
-
-        try {
-
-            if (token == null || token.isBlank()) {
-                return false;
-            }
-
-            Claims claims =
-                    Jwts.parser()
-                            .verifyWith(getKey())
-                            .build()
-                            .parseSignedClaims(token)
-                            .getPayload();
-
-            // Check username/subject
-            if (claims.getSubject() == null
-                    || claims.getSubject().isBlank()) {
-
-                System.out.println(
-                        "JWT VALIDATION ERROR: Missing subject"
-                );
-
-                return false;
-            }
-
-            // Check expiration
-            Date expiration =
-                    claims.getExpiration();
-
-            if (expiration == null) {
-
-                System.out.println(
-                        "JWT VALIDATION ERROR: Missing expiration"
-                );
-
-                return false;
-            }
-
-            if (expiration.before(new Date())) {
-
-                System.out.println(
-                        "JWT VALIDATION ERROR: Token expired"
-                );
-
-                return false;
-            }
-
-            System.out.println(
-                    "JWT VALIDATION SUCCESS: "
-                            + claims.getSubject()
-            );
-
-            return true;
-
-        } catch (Exception e) {
-
-            System.out.println(
-                    "JWT VALIDATION ERROR: "
-                            + e.getMessage()
-            );
-
-            return false;
-        }
+        return parseToken(token).isPresent();
     }
 }
