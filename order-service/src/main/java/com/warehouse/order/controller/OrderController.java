@@ -2,8 +2,8 @@ package com.warehouse.order.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,7 +18,6 @@ import com.warehouse.order.service.OrderService;
 
 @RestController
 @RequestMapping("/api/orders")
-@CrossOrigin(origins = "*")
 public class OrderController {
 
     private final OrderService orderService;
@@ -27,56 +26,31 @@ public class OrderController {
         this.orderService = orderService;
     }
 
-    // GET ALL ORDERS
     @GetMapping
     public List<Order> getAllOrders() {
-
         return orderService.getAllOrders();
     }
 
-    // GET ORDER BY ID
     @GetMapping("/{id}")
-    public ResponseEntity<Order> getOrderById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                orderService.getOrderById(id)
-        );
+    public ResponseEntity<Order> getOrderById(@PathVariable Long id) {
+        return ResponseEntity.ok(orderService.getOrderById(id));
     }
 
-    // CREATE ORDER
     @PostMapping
-    public ResponseEntity<Order> createOrder(
-            @RequestBody Order order) {
-
-        return ResponseEntity.ok(
-                orderService.createOrder(order)
-        );
+    public ResponseEntity<Order> createOrder(@RequestBody Order order) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(orderService.createOrder(order));
     }
 
-    // UPDATE ORDER
     @PutMapping("/{id}")
     public ResponseEntity<Order> updateOrder(
-            @PathVariable Long id,
-            @RequestBody Order order) {
-
-        return ResponseEntity.ok(
-                orderService.updateOrder(
-                        id,
-                        order
-                )
-        );
+            @PathVariable Long id, @RequestBody Order order) {
+        return ResponseEntity.ok(orderService.updateOrder(id, order));
     }
 
-    // DELETE ORDER
     @DeleteMapping("/{id}")
-    public ResponseEntity<String> deleteOrder(
-            @PathVariable Long id) {
-
+    public ResponseEntity<Void> deleteOrder(@PathVariable Long id) {
         orderService.deleteOrder(id);
-
-        return ResponseEntity.ok(
-                "Order deleted successfully"
-        );
+        return ResponseEntity.noContent().build();
     }
 }

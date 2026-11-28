@@ -1,164 +1,138 @@
 package com.warehouse.order.service;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.warehouse.order.client.InventoryClient;
 import com.warehouse.order.entity.Order;
+import com.warehouse.order.exception.BadRequestException;
+import com.warehouse.order.exception.ResourceNotFoundException;
 import com.warehouse.order.repository.OrderRepository;
 
 @Service
 public class OrderService {
 
+    private static final Set<String> VALID_STATUSES = Set.of(
+            "PENDING", "PROCESSING", "SHIPPED",
+            "DELIVERED", "COMPLETED", "CANCELLED");
+
+    // Reaching one of these statuses removes the goods from inventory.
+    private static final Set<String> STOCK_AFFECTING =
+            Set.of("DELIVERED", "COMPLETED");
+
     private final OrderRepository orderRepository;
-    private final RestClient restClient;
+    private final InventoryClient inventoryClient;
 
-    public OrderService(
-            OrderRepository orderRepository) {
-
+    public OrderService(OrderRepository orderRepository,
+                        InventoryClient inventoryClient) {
         this.orderRepository = orderRepository;
-
-        this.restClient = RestClient.builder()
-                .baseUrl("http://localhost:8082")
-                .build();
+        this.inventoryClient = inventoryClient;
     }
 
-    // ==========================================
-    // GET ALL ORDERS
-    // ==========================================
-
     public List<Order> getAllOrders() {
-
         return orderRepository.findAll();
     }
 
-    // ==========================================
-    // GET ORDER BY ID
-    // ==========================================
-
     public Order getOrderById(Long id) {
-
         return orderRepository.findById(id)
-                .orElseThrow(
-                        () -> new RuntimeException(
-                                "Order not found"
-                        )
-                );
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Order not found with id: " + id));
     }
 
-    // ==========================================
-    // CREATE ORDER
-    // ==========================================
-
+    // If the stock update fails the exception rolls the order back too.
+    @Transactional
     public Order createOrder(Order order) {
+        validate(order);
 
-        if (order.getStatus() == null
-                || order.getStatus().isBlank()) {
-
+        if (order.getStatus() == null || order.getStatus().isBlank()) {
             order.setStatus("Pending");
         }
+        validateStatus(order.getStatus());
 
-        if (order.getQuantity() == null
-                || order.getQuantity() <= 0) {
+        order.setId(null);
+        Order saved = orderRepository.save(order);
 
-            throw new IllegalArgumentException(
-                    "Quantity must be greater than 0"
-            );
+        if (affectsStock(saved.getStatus())) {
+            inventoryClient.decreaseStock(saved.getProductId(),
+                    saved.getWarehouseId(), saved.getQuantity());
         }
-
-        Order savedOrder =
-                orderRepository.save(order);
-
-        // If an order is created directly as COMPLETED,
-        // decrease inventory immediately.
-        if ("COMPLETED".equalsIgnoreCase(
-                savedOrder.getStatus())) {
-
-            decreaseInventory(savedOrder);
-        }
-
-        return savedOrder;
+        return saved;
     }
 
-    // ==========================================
-    // UPDATE ORDER
-    // ==========================================
+    @Transactional
+    public Order updateOrder(Long id, Order order) {
+        Order existing = getOrderById(id);
 
-    public Order updateOrder(
-            Long id,
-            Order order) {
+        validate(order);
 
-        Order existing =
-                getOrderById(id);
+        String newStatus = (order.getStatus() == null
+                || order.getStatus().isBlank())
+                ? existing.getStatus() : order.getStatus();
+        validateStatus(newStatus);
 
-        String oldStatus =
-                existing.getStatus();
+        boolean alreadyDeducted = affectsStock(existing.getStatus());
 
-        existing.setCustomer(
-                order.getCustomer());
+        existing.setCustomer(order.getCustomer());
+        existing.setProductId(order.getProductId());
+        existing.setWarehouseId(order.getWarehouseId());
+        existing.setQuantity(order.getQuantity());
+        existing.setTotalPrice(order.getTotalPrice());
+        existing.setStatus(newStatus);
 
-        existing.setProductId(
-                order.getProductId());
+        Order saved = orderRepository.save(existing);
 
-        existing.setWarehouseId(
-                order.getWarehouseId());
-
-        existing.setQuantity(
-                order.getQuantity());
-
-        existing.setTotalPrice(
-                order.getTotalPrice());
-
-        existing.setStatus(
-                order.getStatus());
-
-        Order updatedOrder =
-                orderRepository.save(existing);
-
-        // Decrease inventory ONLY when the order
-        // changes from non-completed to COMPLETED.
-        if (!"COMPLETED".equalsIgnoreCase(oldStatus)
-                && "COMPLETED".equalsIgnoreCase(
-                        updatedOrder.getStatus())) {
-
-            decreaseInventory(updatedOrder);
+        if (!alreadyDeducted && affectsStock(newStatus)) {
+            inventoryClient.decreaseStock(saved.getProductId(),
+                    saved.getWarehouseId(), saved.getQuantity());
         }
-
-        return updatedOrder;
+        return saved;
     }
-
-    // ==========================================
-    // DELETE ORDER
-    // ==========================================
 
     public void deleteOrder(Long id) {
-
+        if (!orderRepository.existsById(id)) {
+            throw new ResourceNotFoundException(
+                    "Order not found with id: " + id);
+        }
         orderRepository.deleteById(id);
     }
 
-    // ==========================================
-    // ORDER → INVENTORY COMMUNICATION
-    // ==========================================
+    // ---------------------------------------------------------
 
-    private void decreaseInventory(Order order) {
+    private boolean affectsStock(String status) {
+        return status != null
+                && STOCK_AFFECTING.contains(status.trim().toUpperCase(Locale.ROOT));
+    }
 
-        restClient.put()
-                .uri(uriBuilder ->
-                        uriBuilder
-                                .path(
-                                    "/api/inventory/decrease")
-                                .queryParam(
-                                    "productId",
-                                    order.getProductId())
-                                .queryParam(
-                                    "warehouseId",
-                                    order.getWarehouseId())
-                                .queryParam(
-                                    "quantity",
-                                    order.getQuantity())
-                                .build())
-                .retrieve()
-                .toBodilessEntity();
+    private void validateStatus(String status) {
+        if (!VALID_STATUSES.contains(status.trim().toUpperCase(Locale.ROOT))) {
+            throw new BadRequestException("Invalid order status: " + status);
+        }
+    }
+
+    private void validate(Order order) {
+        if (order == null) {
+            throw new BadRequestException("Order details are required");
+        }
+        if (order.getCustomer() == null || order.getCustomer().isBlank()) {
+            throw new BadRequestException("Customer name is required");
+        }
+        if (order.getProductId() == null) {
+            throw new BadRequestException("productId is required");
+        }
+        if (order.getWarehouseId() == null) {
+            throw new BadRequestException("warehouseId is required");
+        }
+        if (order.getQuantity() == null || order.getQuantity() <= 0) {
+            throw new BadRequestException(
+                    "Quantity must be greater than 0");
+        }
+        if (order.getTotalPrice() != null && order.getTotalPrice() < 0) {
+            throw new BadRequestException(
+                    "Total price cannot be negative");
+        }
     }
 }
