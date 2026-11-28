@@ -1,0 +1,55 @@
+services:
+  - type: pserv
+    name: eureka-server
+    runtime: docker
+    rootDir: eureka-server
+    plan: starter
+
+  - type: pserv
+    name: config-server
+    runtime: docker
+    rootDir: config-server
+    plan: starter
+
+  - type: pserv
+    name: auth-service
+    runtime: docker
+    rootDir: auth-service
+    plan: starter
+
+  - type: pserv
+    name: product-service
+    runtime: docker
+    rootDir: product-service
+    plan: starter
+
+  - type: pserv
+    name: inventory-service
+    runtime: docker
+    rootDir: inventory-service
+    plan: starter
+
+  - type: pserv
+    name: order-service
+    runtime: docker
+    rootDir: order-service
+    plan: starter
+
+  - type: pserv
+    name: warehouse-service
+    runtime: docker
+    rootDir: warehouse-service
+    plan: starter
+
+  - type: pserv
+    name: report-service
+    runtime: docker
+    rootDir: report-service
+    plan: starter
+
+  - type: web
+    name: api-gateway
+    runtime: docker
+    rootDir: api-gateway
+    plan: starter
+    healthCheckPath: /actuator/health
