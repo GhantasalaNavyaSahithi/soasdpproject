@@ -5,63 +5,58 @@ import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 @Component
 public class JwtUtil {
 
-    private final String secret =
-            "MyVerySecretKeyForWarehouseManagementSystem2026";
+    private final SecretKey key;
+    private final long expirationMillis;
 
-    private final long expiration = 86400000;
-
-    private SecretKey getKey() {
-        return Keys.hmacShaKeyFor(
-                secret.getBytes(StandardCharsets.UTF_8)
-        );
+    public JwtUtil(@Value("${jwt.secret}") String secret,
+                   @Value("${jwt.expiration}") long expirationMillis) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.expirationMillis = expirationMillis;
     }
 
     public String generateToken(String username, String role) {
-
+        Date now = new Date();
         return Jwts.builder()
                 .subject(username)
                 .claim("role", role)
-                .issuedAt(new Date())
-                .expiration(
-                        new Date(System.currentTimeMillis() + expiration)
-                )
-                .signWith(getKey())
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + expirationMillis))
+                .signWith(key)
                 .compact();
     }
 
-    public String extractUsername(String token) {
-
+    public Claims parseToken(String token) {
         return Jwts.parser()
-                .verifyWith(getKey())
+                .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
+                .getPayload();
     }
 
-    public boolean validateToken(String token) {
-
+    public boolean isValid(String token) {
         try {
-            Jwts.parser()
-                    .verifyWith(getKey())
-                    .build()
-                    .parseSignedClaims(token);
-
+            parseToken(token);
             return true;
-
         } catch (Exception e) {
-            System.out.println(
-                    "JWT VALIDATION ERROR: " + e.getMessage()
-            );
             return false;
         }
+    }
+
+    public String extractUsername(String token) {
+        return parseToken(token).getSubject();
+    }
+
+    public String extractRole(String token) {
+        return parseToken(token).get("role", String.class);
     }
 }

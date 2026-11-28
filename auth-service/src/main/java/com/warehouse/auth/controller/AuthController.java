@@ -1,90 +1,49 @@
 package com.warehouse.auth.controller;
 
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.warehouse.auth.dto.LoginRequest;
 import com.warehouse.auth.dto.LoginResponse;
-import com.warehouse.auth.entity.User;
+import com.warehouse.auth.dto.RegisterRequest;
+import com.warehouse.auth.dto.UserResponse;
 import com.warehouse.auth.service.AuthService;
-import com.warehouse.auth.util.JwtUtil;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "*")
 public class AuthController {
 
     private final AuthService authService;
-    private final JwtUtil jwtUtil;
 
-    public AuthController(AuthService authService,
-                          JwtUtil jwtUtil) {
-
+    public AuthController(AuthService authService) {
         this.authService = authService;
-        this.jwtUtil = jwtUtil;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<User> register(
-            @RequestBody User user) {
-
-        return ResponseEntity.ok(
-                authService.register(user)
-        );
+    public ResponseEntity<UserResponse> register(
+            @RequestBody RegisterRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                authService.register(request.getUsername(),
+                        request.getPassword()));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(
+    public ResponseEntity<LoginResponse> login(
             @RequestBody LoginRequest request) {
-
-        try {
-
-            User user =
-                    authService.findByUsername(
-                            request.getUsername()
-                    );
-
-            boolean valid =
-                    authService.checkPassword(
-                            request.getPassword(),
-                            user.getPassword()
-                    );
-
-            if (!valid) {
-
-                return ResponseEntity
-                        .status(401)
-                        .body("Invalid username or password");
-            }
-
-            String token =
-                    jwtUtil.generateToken(
-                            user.getUsername(),
-                            user.getRole()
-                    );
-
-            LoginResponse response =
-                    new LoginResponse(
-                            token,
-                            user.getUsername(),
-                            user.getRole()
-                    );
-
-            return ResponseEntity.ok(response);
-
-        } catch (Exception e) {
-
-            return ResponseEntity
-                    .status(401)
-                    .body("Invalid username or password");
-        }
+        return ResponseEntity.ok(authService.login(request.getUsername(),
+                request.getPassword()));
     }
 
+    // ADMIN-only: enforced by the API gateway
     @GetMapping("/users")
-    public ResponseEntity<?> getAllUsers() {
-
-        return ResponseEntity.ok(
-                authService.getAllUsers()
-        );
+    public List<UserResponse> getAllUsers() {
+        return authService.getAllUsers();
     }
 }
